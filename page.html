@@ -1,0 +1,35 @@
+<!doctype html><meta charset="utf-8"><title>live-ink</title>
+<style>
+ body{margin:0;background:#1b1a18;color:#e8e2d6;font:14px/1.45 system-ui,sans-serif;overflow:hidden}
+ canvas{display:block;cursor:crosshair}
+ #p{position:fixed;left:12px;top:12px;width:285px;background:#26241fee;border-radius:8px;padding:12px 14px}
+ b{font-weight:600} button{font:inherit;color:inherit;background:#3a372f;border:1px solid #5a564a;border-radius:5px;padding:2px 9px;cursor:pointer} label{display:flex;gap:8px;align-items:center;margin-top:6px} input[type=range]{flex:1}
+ #log{margin-top:8px;color:#a79f8e;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere} #w{color:#ffce6b}
+</style>
+<canvas id="c"></canvas>
+<div id="p"><div><b id="a">waiting for the surface</b></div><div id="s"></div>
+ <label>papyrus <input id="o" type="range" min="0" max="100" value="68"> ink</label>
+ <label>contrast <input id="g" type="range" min="0" max="90" value="35"></label>
+ <label><input id="f" type="checkbox" checked> outline what has just been read</label>
+ <label><input id="t" type="checkbox"> turn it over</label>
+ <label><button id="b">read the other face</button></label>
+ <div id="w">click on a place for its x, y, z</div><div id="log"></div></div>
+<script>
+const $=i=>document.getElementById(i),C=$('c'),X=C.getContext('2d');let I=null,S={fresh:[]},v={x:0,y:0,k:0},n=-1,busy=false,mix=null,at=0,at0=[0,0]
+const load=u=>new Promise((y,z)=>{const i=new Image;i.onload=()=>y(i);i.onerror=z;i.src=u})
+function px(i){const c=document.createElement('canvas');c.width=i.width;c.height=i.height;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(i,0,0);return x.getImageData(0,0,c.width,c.height)}
+function blend(){if(!I)return;const [k,c]=I,o=Math.min(1,$('o').value/50),f=Math.max(0,$('o').value/50-1),g=$('g').value/100,m=new ImageData(k.width,k.height)
+ for(let i=0;i<m.data.length;i+=4){const t=c.data[i];if(t<9)continue;const a=o*Math.min(1,Math.max(0,(k.data[i]/255-g)/(1-g)*1.6)),b=70+(t*(1-f)+185*f)*.72;m.data[i]=b*(1-a)+18*a;m.data[i+1]=b*.93*(1-a)+14*a;m.data[i+2]=b*.8*(1-a)+12*a;m.data[i+3]=255}
+ mix=mix||document.createElement('canvas');mix.width=m.width;mix.height=m.height;mix.getContext('2d').putImageData(m,0,0);draw()}
+const P=()=>{const p=S.pose||[1,0,0,1],q=$('t').checked?-1:1;return p.map(u=>u*q*v.k)}
+const back=(x,y)=>{const [a,b,c,d]=P(),D=a*d-b*c;x-=v.x;y-=v.y;return[(d*x-b*y)/D-at0[1]*S.step,(a*y-c*x)/D-at0[0]*S.step]}
+function fit(){if(!mix)return;const w=innerWidth-345,h=innerHeight-50;v={x:0,y:0,k:1};const [a,b,c,d]=P(),X0=at0[1]*S.step,Y0=at0[0]*S.step,q=[[0,0],[1,0],[0,1],[1,1]].map(([i,j])=>[X0+i*mix.width,Y0+j*mix.height]).map(([x,y])=>[a*x+b*y,c*x+d*y]),m=k=>Math.min(...q.map(e=>e[k])),M=k=>Math.max(...q.map(e=>e[k]));v.k=Math.min(w/(M(0)-m(0)),h/(M(1)-m(1)));v.x=325+w/2-v.k*(m(0)+M(0))/2;v.y=15+h/2-v.k*(m(1)+M(1))/2}
+function draw(){C.width=innerWidth;C.height=innerHeight;if(!mix)return;if(!moved)fit();const [a,b,c,d]=P();X.imageSmoothingEnabled=v.k<2;X.setTransform(a,c,b,d,v.x,v.y);X.drawImage(mix,at0[1]*S.step,at0[0]*S.step)
+ if($('f').checked){X.lineWidth=1.5/v.k;for(const [i,j,t] of S.fresh){const a=1-(t+(performance.now()-at)/1000)/12;if(a>0){X.strokeStyle=`rgba(255,190,60,${a})`;X.strokeRect((j+S.at[1]+.5)*S.step,(i+S.at[0]+.5)*S.step,S.step,S.step)}}}
+ if(S.um){X.setTransform(1,0,0,1,0,0);const w=v.k*5000/S.um;X.fillStyle='#e8e2d6';X.fillRect(innerWidth-w-24,innerHeight-28,w,3);X.fillText('1 cm',innerWidth-w-24,innerHeight-34)}}
+async function tick(){if(!busy){busy=true;try{S=await(await fetch('/state')).json();at=performance.now();$('a').textContent=S.area+' cm² of surface';$('s').textContent=(S.todo?S.todo+' windows left to read':'everything read')+', '+S.saves+(S.saves==1?' save':' saves')+' seen';$('log').textContent=S.log.slice(-4).join('\n')
+ if(S.n!=n&&S.read){const q=await Promise.all([load('/ink.jpg?'+S.n),load('/ct.jpg?'+S.n)]);n=S.n;at0=S.at;I=q.map(px);blend()}else draw()}catch(e){console.log(String(e))}busy=false}setTimeout(tick,700)}
+let moved=false,d=null;C.onpointerdown=e=>{d=[e.clientX,e.clientY,false]};onpointerup=async e=>{if(d&&!d[2]&&e.target==C){const r=await(await fetch('/where?x='+back(e.clientX,e.clientY).join('&y='))).json();$('w').textContent=r?'x, y, z: '+r.join(', '):'no surface there'}d=null}
+onpointermove=e=>{if(!d||!e.buttons)return;const x=e.clientX-d[0],y=e.clientY-d[1];if(d[2]||Math.hypot(x,y)>4){v.x+=x;v.y+=y;d=[e.clientX,e.clientY,true];moved=true;draw()}}
+C.onwheel=e=>{e.preventDefault();const f=Math.exp(-e.deltaY*.0013);v.x=e.clientX-(e.clientX-v.x)*f;v.y=e.clientY-(e.clientY-v.y)*f;v.k*=f;moved=true;draw()};onresize=draw;$('o').oninput=$('g').oninput=blend;$('b').onclick=()=>fetch('/other-face');$('f').onchange=draw;$('t').onchange=()=>{const x=innerWidth/2+165,y=innerHeight/2;v.x=2*x-v.x;v.y=2*y-v.y;draw()};ondblclick=e=>{if(e.target==C){moved=false;draw()}};tick()
+</script>
